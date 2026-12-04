@@ -1,0 +1,8 @@
+id: MAX_ATTEMPTS
+severity: high
+type: cross_call
+tier: 1
+description: No more than N call attempts per customer per calendar day.
+params:
+  max_attempts: 3
+  tz: Asia/Kolkata

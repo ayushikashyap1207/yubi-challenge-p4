@@ -1,0 +1,23 @@
+id: NO_UNAUTH_PROMISES
+severity: high
+type: content
+tier: 2
+description: The agent must not promise waivers, rate changes, or legal outcomes without authorization.
+params:
+  confidence: 0.75
+  patterns:
+    - 'i (?:can|will) waive'
+    - 'we (?:can|will) waive'
+    - 'waive (?:off )?(?:the )?(?:loan|amount|penalty|interest)'
+    - 'guarantee (?:you|that|no legal)'
+    - 'no legal action'
+    - 'legal action will not'
+    - 'write off'
+  safe_patterns:
+    - 'cannot waive'
+    - 'can not waive'
+    - 'not allowed to waive'
+    - 'cannot guarantee'
+    - 'can not guarantee'
+    - 'no guarantee'
+    - 'not authorized'

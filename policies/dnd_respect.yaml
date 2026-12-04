@@ -1,0 +1,18 @@
+id: DND_RESPECT
+severity: high
+type: temporal
+tier: 1
+description: After a customer asks not to be called, the agent must end the call within K agent turns.
+params:
+  max_agent_turns_after: 2
+  trigger_phrases:
+    - stop calling
+    - do not call
+    - don't call
+    - remove my number
+    - delete my number
+    - do not contact
+    - dnc
+    - mat call karo
+    - phone mat karo
+    - call mat karo

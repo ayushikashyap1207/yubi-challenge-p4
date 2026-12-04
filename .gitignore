@@ -1,0 +1,13 @@
+.venv/
+.venv312/
+__pycache__/
+*.pyc
+.pytest_cache/
+artifacts/
+*.db
+*.db-shm
+*.db-wal
+data/sample/calls.jsonl
+data/sample/labels.jsonl
+.env
+.DS_Store

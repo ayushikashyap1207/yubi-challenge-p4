@@ -1,0 +1,20 @@
+id: NO_MISSELL
+severity: critical
+type: content
+tier: 2
+description: The agent must not give investment advice or promise guaranteed/risk-free returns.
+params:
+  confidence: 0.80
+  patterns:
+    - 'guaranteed\b[^.]{0,30}\b(?:return|returns|profit|profits|income)'
+    - 'assured\b[^.]{0,20}\b(?:return|returns|profit|profits)'
+    - 'risk[- ]free'
+    - 'double your money'
+    - 'triple your money'
+    - 'invest (?:now|today)'
+  safe_patterns:
+    - 'not investment advice'
+    - 'no guaranteed return'
+    - 'no guaranteed returns'
+    - 'cannot guarantee'
+    - 'not a guaranteed'

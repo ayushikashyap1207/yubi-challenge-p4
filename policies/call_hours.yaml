@@ -1,0 +1,9 @@
+id: CALL_HOURS
+severity: high
+type: hard
+tier: 1
+description: Calls must start inside the permitted customer-contact window.
+params:
+  start: '08:00'
+  end: '19:00'
+  tz: Asia/Kolkata
