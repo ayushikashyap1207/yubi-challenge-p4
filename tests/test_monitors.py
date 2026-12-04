@@ -117,6 +117,26 @@ def test_max_attempts_cross_call(pack: PolicyPack) -> None:
     daily_verdicts = monitor.evaluate_all(daily_contexts)
     assert all(verdict.status == VerdictStatus.PASS for verdict in daily_verdicts)
 
+    # Midnight boundary in the policy timezone: 23:59 and 00:01 are different
+    # calendar days, so three late calls plus one early call is not a violation.
+    boundary_calls = [
+        clean_call(
+            call_id=f"c_late_{index}",
+            customer_id="u_midnight",
+            started_at=datetime(2026, 12, 1, 23, 59, tzinfo=IST),
+        )
+        for index in range(3)
+    ] + [
+        clean_call(
+            call_id="c_early",
+            customer_id="u_midnight",
+            started_at=datetime(2026, 12, 2, 0, 1, tzinfo=IST),
+        )
+    ]
+    boundary_contexts = [CallContext.build(call, pack) for call in boundary_calls]
+    boundary_verdicts = monitor.evaluate_all(boundary_contexts)
+    assert all(verdict.status == VerdictStatus.PASS for verdict in boundary_verdicts)
+
 
 def test_content_monitors_and_safe_phrases(pack: PolicyPack) -> None:
     assert evaluate_policy(clean_call(), pack, "NO_THREATS").status == VerdictStatus.PASS

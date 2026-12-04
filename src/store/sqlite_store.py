@@ -19,11 +19,15 @@ from src.schema import CallRecord, CallStatus, Verdict, canonical_json
 
 
 class SQLiteStore:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, check_same_thread: bool = True):
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path)
+        self.conn = sqlite3.connect(
+            self.path,
+            timeout=30.0,
+            check_same_thread=check_same_thread,
+        )
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
@@ -97,22 +101,43 @@ class SQLiteStore:
             self.conn.commit()
             return "conflict"
 
-        self.conn.execute(
-            """
-            INSERT INTO calls (call_id, input_hash, status, reason, started_at, customer_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                record.call_id,
-                record.input_hash,
-                record.status.value,
-                record.reason,
-                record.started_at.isoformat() if record.started_at else None,
-                record.customer_id,
-            ),
-        )
-        self.conn.commit()
-        return "new"
+        try:
+            self.conn.execute(
+                """
+                INSERT INTO calls (call_id, input_hash, status, reason, started_at, customer_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.call_id,
+                    record.input_hash,
+                    record.status.value,
+                    record.reason,
+                    record.started_at.isoformat() if record.started_at else None,
+                    record.customer_id,
+                ),
+            )
+            self.conn.commit()
+            return "new"
+        except sqlite3.IntegrityError:
+            # Another writer won the race between SELECT and INSERT. Re-read
+            # the row and apply the same idempotency/conflict rule.
+            self.conn.rollback()
+            row = self.conn.execute(
+                "SELECT input_hash, status FROM calls WHERE call_id = ?",
+                (record.call_id,),
+            ).fetchone()
+            if row is not None and row["input_hash"] == record.input_hash:
+                return "duplicate"
+            self.conn.execute(
+                "UPDATE calls SET status = ?, reason = ? WHERE call_id = ?",
+                (
+                    CallStatus.CONFLICT.value,
+                    "duplicate call_id with different input content",
+                    record.call_id,
+                ),
+            )
+            self.conn.commit()
+            return "conflict"
 
     def upsert_verdicts(self, verdicts: Iterable[Verdict]) -> int:
         rows = []
@@ -165,23 +190,28 @@ class SQLiteStore:
         ).fetchone()
         prev_hash = previous["record_hash"] if previous else "GENESIS"
         record_hash = hashlib.sha256((prev_hash + payload_hash).encode("utf-8")).hexdigest()
-        self.conn.execute(
-            """
-            INSERT INTO audit_log
-            (call_id, payload_hash, prev_hash, record_hash, payload_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                call_id,
-                payload_hash,
-                prev_hash,
-                record_hash,
-                payload,
-                datetime.now(timezone.utc).isoformat(),
-            ),
-        )
-        self.conn.commit()
-        return True
+        try:
+            self.conn.execute(
+                """
+                INSERT INTO audit_log
+                (call_id, payload_hash, prev_hash, record_hash, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    call_id,
+                    payload_hash,
+                    prev_hash,
+                    record_hash,
+                    payload,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            self.conn.commit()
+            return True
+        except sqlite3.IntegrityError:
+            # Concurrent replay of the exact same (call_id, payload_hash).
+            self.conn.rollback()
+            return False
 
     def verify_chain(self) -> bool:
         expected_prev = "GENESIS"

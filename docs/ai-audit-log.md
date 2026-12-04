@@ -6,8 +6,8 @@ not reconstructed after the fact.
 
 ## Tools used
 
-- AI pair-programming assistant for architecture, scaffolding, policies, tests,
-  and review.
+- **OpenCode AI coding assistant, model DeepSeek V4.1 Flash** — architecture,
+  scaffolding, policy design, tests, and code review.
 - Python 3.11/3.12, pydantic 2.7.4, PyYAML 6.0.1, SQLite, pytest 8.2.2,
   Hypothesis 6.123.2.
 
@@ -58,7 +58,22 @@ event anchor must be part of the plan, not repaired afterwards.
 then the event. The general clean plan is unchanged. This removed a class of
 false positives.
 
-## Issue 4 — incorrect Wilson interval expectations in a test
+## Issue 4 — concurrent test initialized the SQLite schema in both threads
+
+**What happened.** The first two-thread replay test opened two `SQLiteStore`
+instances inside the worker threads. Both ran `executescript` for schema
+creation at the same time; one thread hit a database lock, the barrier broke,
+and the test collected no results.
+
+**Diagnosis.** Schema creation is a write transaction. The test was racing
+initialization, not the idempotent insert path it was meant to exercise.
+
+**Fix.** Stores are opened sequentially with `check_same_thread=False`, the
+barrier synchronizes only the `register_call` calls, and `register_call` now
+catches a concurrent `IntegrityError` and reconciles the row to
+`DUPLICATE`/`CONFLICT`. The test asserts exactly one call row.
+
+## Issue 5 — incorrect Wilson interval expectations in a test
 
 **What happened.** An AI-generated test asserted Wilson bounds of 0.0554 and
 0.1746 for 10 successes out of 100. The implementation returned 0.0552 and

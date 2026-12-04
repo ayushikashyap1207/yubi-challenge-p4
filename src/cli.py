@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import resource
 import statistics
 import sys
 import time
@@ -153,36 +154,61 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def cmd_bench(args: argparse.Namespace) -> int:
     pack = PolicyPack.load(POLICY_DIR)
-    started = time.perf_counter()
-    calls, labels = generate_calls(args.calls, seed=args.seed)
-    generation_seconds = time.perf_counter() - started
-
     pipeline = AuditPipeline(pack)
-    started = time.perf_counter()
-    verdicts, timings_ms = pipeline.audit_calls(calls)
-    audit_seconds = time.perf_counter() - started
+    chunk_size = max(1, args.chunk_size)
+    target = max(1, args.calls)
+
+    total_calls = 0
+    total_labels = 0
+    total_verdicts = 0
+    chunks = 0
+    generation_seconds = 0.0
+    audit_seconds = 0.0
+    timings_ms: list[float] = []
+
+    while total_calls < target:
+        remaining = target - total_calls
+        chunk_calls = min(chunk_size, remaining)
+        started = time.perf_counter()
+        calls, labels = generate_calls(chunk_calls, seed=args.seed + chunks)
+        generation_seconds += time.perf_counter() - started
+
+        started = time.perf_counter()
+        verdicts, chunk_timings = pipeline.audit_calls(calls)
+        audit_seconds += time.perf_counter() - started
+
+        total_calls += len(calls)
+        total_labels += len(labels)
+        total_verdicts += len(verdicts)
+        timings_ms.extend(chunk_timings)
+        chunks += 1
 
     total_seconds = generation_seconds + audit_seconds
+    maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak_rss_mb = (maxrss / (1024.0 * 1024.0)) if sys.platform == "darwin" else (maxrss / 1024.0)
     payload = {
-        "calls": len(calls),
-        "labels": len(labels),
-        "verdicts": len(verdicts),
+        "calls": total_calls,
+        "labels": total_labels,
+        "verdicts": total_verdicts,
+        "chunks": chunks,
+        "chunk_size": chunk_size,
         "generation_seconds": generation_seconds,
         "audit_seconds": audit_seconds,
-        "calls_per_second_audit": len(calls) / audit_seconds if audit_seconds else 0.0,
-        "calls_per_second_end_to_end": len(calls) / total_seconds if total_seconds else 0.0,
+        "calls_per_second_audit": total_calls / audit_seconds if audit_seconds else 0.0,
+        "calls_per_second_end_to_end": total_calls / total_seconds if total_seconds else 0.0,
         "latency_ms": {
             "p50": _percentile(timings_ms, 50),
             "p95": _percentile(timings_ms, 95),
             "p99": _percentile(timings_ms, 99),
             "mean": statistics.fmean(timings_ms) if timings_ms else 0.0,
         },
-        "environment": _environment(len(calls), args.seed),
+        "peak_rss_mb": peak_rss_mb,
+        "environment": _environment(total_calls, args.seed),
     }
     if args.json:
-        target = Path(args.json)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        target_path = Path(args.json)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0
 
@@ -234,6 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     bench = sub.add_parser("bench", help="run the full 100k-call synthetic benchmark")
     bench.add_argument("--calls", type=int, default=100_000)
+    bench.add_argument("--chunk-size", type=int, default=5_000)
     bench.add_argument("--seed", type=int, default=7)
     bench.add_argument("--json", default=None)
     bench.set_defaults(func=cmd_bench)

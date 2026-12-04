@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 
 from src.schema import (
@@ -36,6 +37,35 @@ def test_register_call_new_duplicate_conflict(tmp_path: Path) -> None:
         assert store.register_call(_record(input_hash="h2")) == "conflict"
         calls = store.fetch_calls()
         assert calls[0]["status"] == CallStatus.CONFLICT.value
+    finally:
+        store.close()
+
+
+def test_concurrent_replay_does_not_double_insert(tmp_path: Path) -> None:
+    db_path = tmp_path / "audit.db"
+    record = _record()
+    stores = [SQLiteStore(db_path, check_same_thread=False) for _ in range(2)]
+    barrier = threading.Barrier(2)
+    results: list[str] = []
+
+    def worker(store: SQLiteStore) -> None:
+        try:
+            barrier.wait(timeout=5)
+            results.append(store.register_call(record))
+        finally:
+            store.close()
+
+    threads = [threading.Thread(target=worker, args=(store,)) for store in stores]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert sorted(results) == ["duplicate", "new"]
+    store = SQLiteStore(db_path)
+    try:
+        assert store.counts()["calls_total"] == 1
+        assert store.fetch_calls()[0]["status"] == CallStatus.AUDITED.value
     finally:
         store.close()
 

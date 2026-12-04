@@ -18,9 +18,12 @@ make run
 ```
 
 That builds the Docker image and audits **1,000 synthetic calls** end-to-end.
-The measured warm build+run on the development machine was **5.2 seconds**; a
-first-time base-image pull is the only network-dependent step. Runtime wheels
-are vendored for Linux arm64 and x86_64, so the build does not call PyPI.
+The measured warm build+run on the development machine was **5.2 seconds**;
+the cold image build with the base image cached was **~3.0 seconds**. `make
+run-offline` runs the same demo with Docker networking disabled and completed in
+**5.8 seconds**. A first-time base-image pull is the only network-dependent step.
+Runtime wheels are vendored for Linux arm64 and x86_64, so the build does not
+call PyPI.
 
 Outputs (bind-mounted to the host `artifacts/` directory):
 
@@ -42,9 +45,27 @@ Other commands:
 ```bash
 make test                 # pytest suite inside Docker (works from a fresh clone)
 make test-local           # pytest using .venv312 if you have it
+make run-offline          # demo with Docker network disabled
 make bench                # 100k-call synthetic benchmark (separate from the 3-min run)
 make verify               # verify the audit hash chain
 python -m src.cli policies
+```
+
+### Audit your own JSONL
+
+```bash
+python -m src.cli audit --input /path/to/calls.jsonl \
+  --labels /path/to/labels.jsonl --out artifacts
+```
+
+`--labels` is optional; without it the report shows precision/recall as `n/a`.
+Inside Docker, mount the input read-only and the output directory writable:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/data:/app/data:ro" -v "$PWD/artifacts:/app/artifacts" \
+  yubi-p4 python -m src.cli audit \
+  --input /app/data/calls.jsonl --labels /app/data/labels.jsonl --out artifacts
 ```
 
 ## What it checks
@@ -87,10 +108,11 @@ history.
  [Wilson CIs, precision/recall, coverage] --> [static HTML report]
 ```
 
-The cascade is deliberate: cheap checks run on every call, while expensive
-semantic checks are reserved for the uncertain slice. In this submission Tier 2
-is a transparent lexicon baseline, not a claim of semantic understanding; a
-classifier or LLM judge can replace it behind the same `Monitor` interface.
+The cascade is deliberate: Tier 1 rules run on every call, and the current Tier
+2 lexicon also runs on every call. A future classifier or LLM judge would see
+only the uncertain slice. Tier 2 here is a transparent lexicon baseline, not a
+claim of semantic understanding; it can be replaced behind the same `Monitor`
+interface.
 
 ## Input contract
 
@@ -124,6 +146,9 @@ Rules:
 - Malformed records become `INVALID_INPUT`; they never crash the pipeline.
 - Duplicate `call_id` with identical content is a replay. Duplicate `call_id`
   with different content becomes `CONFLICT` and is not silently overwritten.
+- Policies use the policy timezone (`Asia/Kolkata`, fixed IST offset) for call
+  hours and daily attempt boundaries. Customer-local timezones are a documented
+  extension point, not implemented in this batch-oriented version.
 
 ## Invariants
 
@@ -140,7 +165,10 @@ Rules:
 7. **Tamper-evident** — each audit record contains `prev_hash`; altering a
    payload breaks `make verify`.
 8. **Boundary-exact** — 08:00:00 passes, 19:00:00 fails; same for DND turn
-   limits and max attempts.
+   limits and max attempts, including the midnight attempt-day boundary.
+9. **Concurrency-safe replay** — SQLite writes are single-writer transactions;
+   a concurrent insert race is caught and reconciled to NEW/DUPLICATE/CONFLICT.
+   A two-thread replay test verifies that one call row is created, not two.
 
 The test suite includes seeded recall, held-out generator recall, property-based
 metamorphic tests (inject/remove), split-turn PII, Hinglish DND, spoken digits,
@@ -151,11 +179,15 @@ circularly coupled to the data generator.
 
 ## Results
 
+The test suite is 44 tests and passes locally and inside the Docker image.
+
 ### 1,000-call demo (local, Python 3.12.7, macOS arm64)
 
 - 1,132 generated calls (four-call MAX_ATTEMPTS clusters add a few)
 - 1,132 audited, 0 invalid, 0 conflicts, 100% coverage
 - 350 labeled violations, 8,706 PASS, 0 UNCERTAIN
+- Demo prevalence is ~31% injected violations; production prevalence is likely
+  much lower, so precision at deployment prevalence will differ
 - Precision / recall / F1 = **1.000** for every policy on the seeded dev set
 - Per-call audit latency: mean 1.90 ms, p50 1.88 ms, p95 2.03 ms, p99 2.29 ms
 
@@ -166,14 +198,20 @@ circularly coupled to the data generator.
 - This is a generator with different greetings, payment phrasing, threat
   wording, PII phrasing, and DND wording; it is not the dev template bank.
 
-### 100k benchmark (`make bench`, local)
+### 100k benchmark (`make bench`)
 
-- 113,125 generated calls / 905,000 verdicts
-- Audit time **285.6 s**; **396 calls/s** audit, **388 calls/s** end-to-end
-- Latency: p50 **1.88 ms**, p95 **2.14 ms**, p99 **2.32 ms**
-- Peak RSS ~2.6 GB on the benchmark machine
-- Environment: Python 3.12.7, macOS 26.5.2 arm64, 100k requested / 113,125
-  generated due to four-call max-attempt clusters, seed 7
+The benchmark runs in 5,000-call chunks so the container does not need the whole
+batch in memory. Cross-call aggregation is therefore per chunk in benchmark
+mode; the correctness tests exercise cross-call logic on complete batches.
+
+- 100,501 generated calls / 804,008 verdicts
+- Audit time **244.4 s**; **411 calls/s** audit, **402 calls/s** end-to-end
+- Latency: p50 **1.87 ms**, p95 **2.33 ms**, p99 **3.23 ms** (monitor evaluation;
+  throughput includes ingest and storage)
+- Peak RSS **410.8 MB** in the chunked Docker run
+- Environment: Docker Linux aarch64, Python 3.11.15, 18 chunks of 5,000 calls,
+  100k requested / 100,501 generated, seed 7
+- Both arm64 and x86_64 wheels are vendored for the container
 
 These are **synthetic** measurements. The precision/recall numbers prove the
 monitors and the labeled generator agree; they are not a claim about real ASR
@@ -201,16 +239,23 @@ or production call data. Raw JSON artifacts are committed in
 - **Vendored Linux wheels.** `pydantic_core` and `PyYAML` are native
   dependencies; both arm64 and x86_64 wheels are committed so Docker does not
   depend on PyPI availability or network speed.
+- **Tamper-evident, not tamper-proof.** The hash chain detects alteration, but a
+  writer with full DB access could recompute the chain. Production would anchor
+  or HMAC-sign the head hash outside the database.
 
 ## 10× scale answer
 
 100k calls/day is about 1.2 calls/s average; 10× peak is about 12 calls/s. The
-current single-process Python path already sustains ~396 calls/s on the
-benchmark machine, so the bottleneck at 10× is not the rule engine. It is the
-judge tier and the single SQLite writer. The remediation path is: shard by
-`call_id` over Kafka/Redis, run stateless monitor workers, batch judge calls
-with a cost budget, write verdicts to Postgres or Parquet, and keep the
-hash-chain append log separate from analytics queries.
+measured 411 calls/s is roughly 34× that, so raw throughput is not the immediate
+limit. Memory is the first issue if the batch is loaded whole: an un-chunked
+113k run used 2.6 GB, while the chunked Docker benchmark peaked at 410.8 MB for
+100.5k calls. The default benchmark chunks at 5,000 calls; at 1M calls/day the
+same chunking/streaming keeps memory bounded. Batch-scoped cross-call checks are
+the second limit. SQLite single-writer matters for sustained write concurrency,
+not at 12 calls/s. Remediation: stream/chunk input, partition by `customer_id`,
+keep an event-time window per customer, batch judge calls with a budget, and
+write verdicts to Postgres/ClickHouse or Parquet while keeping the hash log
+separate from analytics queries.
 
 ## Limitations
 
@@ -220,7 +265,10 @@ hash-chain append log separate from analytics queries.
   paraphrases outside its patterns.
 - Tier 3 is an interface placeholder, not a live LLM judge; the default demo is
   fully offline by design.
-- Cross-call checks are batch-scoped, not streaming-windowed.
+- Cross-call checks are batch-scoped, not streaming-windowed. The `audit` command
+  loads its batch in memory for correct cross-call aggregation; `make bench`
+  chunks at 5,000 calls. A production path would stream and keep a customer-keyed
+  event-time window.
 - SQLite is single-writer; it is not the 10× production store.
 - The 100% synthetic precision/recall should not be read as production recall.
 

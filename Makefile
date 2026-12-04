@@ -1,7 +1,7 @@
 PYTHON ?= .venv312/bin/python
 IMAGE ?= yubi-p4
 
-.PHONY: run run-local test test-local test-docker bench sample verify clean
+.PHONY: run run-local run-offline test test-local test-docker bench sample verify clean
 
 RUN_ARGS = --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR)/artifacts:/app/artifacts"
 
@@ -13,6 +13,11 @@ run:
 run-local:
 	mkdir -p artifacts
 	$(PYTHON) -m src.cli demo --calls 1000 --out artifacts
+
+run-offline:
+	mkdir -p artifacts
+	docker build -t $(IMAGE) .
+	docker run --network none $(RUN_ARGS) $(IMAGE)
 
 test: test-docker
 
