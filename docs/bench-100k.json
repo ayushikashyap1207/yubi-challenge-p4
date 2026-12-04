@@ -1,0 +1,23 @@
+{
+  "audit_seconds": 285.62375345799956,
+  "calls": 113125,
+  "calls_per_second_audit": 396.0629976688365,
+  "calls_per_second_end_to_end": 388.07160475299634,
+  "environment": {
+    "calls": 113125,
+    "machine": "arm64",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "processor": "arm",
+    "python": "3.12.7",
+    "seed": 7
+  },
+  "generation_seconds": 5.881728042000759,
+  "labels": 35000,
+  "latency_ms": {
+    "mean": 1.8840897251702156,
+    "p50": 1.876208000794577,
+    "p95": 2.1385000000009313,
+    "p99": 2.322082999853592
+  },
+  "verdicts": 905000
+}

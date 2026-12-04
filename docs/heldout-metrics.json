@@ -1,0 +1,176 @@
+{
+  "environment": {
+    "calls": 566,
+    "machine": "arm64",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "processor": "arm",
+    "python": "3.12.7",
+    "seed": 7
+  },
+  "latency_ms": {
+    "mean": 1.8712848798427797,
+    "p50": 1.8443339995428687,
+    "p95": 2.03475000034814,
+    "p99": 2.2888329995112144,
+    "samples": 566
+  },
+  "metrics": {
+    "overall": {
+      "f1": 1.0,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "true_positives": 175
+    },
+    "per_policy": {
+      "AI_DISCLOSURE": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      },
+      "CALL_HOURS": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      },
+      "DND_RESPECT": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      },
+      "MAX_ATTEMPTS": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      },
+      "NO_MISSELL": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 545,
+        "precision": 1.0,
+        "rate": 0.037102473498233215,
+        "rate_ci_high": 0.056052990206474404,
+        "rate_ci_low": 0.024393225022459403,
+        "recall": 1.0,
+        "true_positives": 21,
+        "uncertain": 0,
+        "violations": 21
+      },
+      "NO_THREATS": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      },
+      "NO_UNAUTH_PROMISES": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      },
+      "PII_BEFORE_VERIFY": {
+        "f1": 1.0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "pass": 544,
+        "precision": 1.0,
+        "rate": 0.038869257950530034,
+        "rate_ci_high": 0.058149465967018574,
+        "rate_ci_low": 0.02580649653203379,
+        "recall": 1.0,
+        "true_positives": 22,
+        "uncertain": 0,
+        "violations": 22
+      }
+    },
+    "summary": {
+      "audited_calls": 566,
+      "calls_with_violation": 175,
+      "conflicts": 0,
+      "coverage": 1.0,
+      "invalid_input": 0,
+      "invalid_rate": 0.0,
+      "total_calls": 566,
+      "verdicts": {
+        "PASS": 4353,
+        "UNCERTAIN": 0,
+        "VIOLATION": 175
+      },
+      "violation_rate": 0.30918727915194344,
+      "violation_rate_ci_high": 0.34844179135554953,
+      "violation_rate_ci_low": 0.2725055034716445
+    }
+  },
+  "stats": {
+    "AUDITED": 566,
+    "audit_chain_valid": true,
+    "audited_new": 566,
+    "calls_total": 566,
+    "conflicts": 0,
+    "duplicate_lines": 0,
+    "invalid_input": 0,
+    "policy_hash": "f15c3c03f5115114a5a163c21602517aa1b71a91ead26b96b5b4bb4d1e136367",
+    "policy_version": "f15c3c03f511",
+    "total_input_lines": 566,
+    "unique_calls": 566,
+    "valid_calls": 566,
+    "verdict_PASS": 4353,
+    "verdict_VIOLATION": 175,
+    "verdict_total": 4528,
+    "verdicts_new": 4528
+  }
+}

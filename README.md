@@ -177,7 +177,8 @@ circularly coupled to the data generator.
 
 These are **synthetic** measurements. The precision/recall numbers prove the
 monitors and the labeled generator agree; they are not a claim about real ASR
-or production call data.
+or production call data. Raw JSON artifacts are committed in
+`docs/demo-metrics.json`, `docs/heldout-metrics.json`, and `docs/bench-100k.json`.
 
 ## Design decisions and trade-offs
 
