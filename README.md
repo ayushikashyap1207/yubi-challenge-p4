@@ -18,12 +18,12 @@ make run
 ```
 
 That builds the Docker image and audits **1,000 synthetic calls** end-to-end.
-The measured warm build+run on the development machine was **5.2 seconds**;
-the cold image build with the base image cached was **~3.0 seconds**. `make
-run-offline` runs the same demo with Docker networking disabled and completed in
-**5.8 seconds**. A first-time base-image pull is the only network-dependent step.
-Runtime wheels are vendored for Linux arm64 and x86_64, so the build does not
-call PyPI.
+The measured warm build+run on the development machine was **6.0 seconds**;
+the cold image build with the base image cached was **~3.0 seconds**, and a
+first-time pinned-base pull + build was **130 seconds**. `make run-offline` runs
+the same demo with Docker networking disabled and completed in **5.1 seconds**.
+A first-time base-image pull is the only network-dependent step. Runtime wheels
+are vendored for Linux arm64 and x86_64, so the build does not call PyPI.
 
 Outputs (bind-mounted to the host `artifacts/` directory):
 
@@ -46,6 +46,7 @@ Other commands:
 make test                 # pytest suite inside Docker (works from a fresh clone)
 make test-local           # pytest using .venv312 if you have it
 make run-offline          # demo with Docker network disabled
+make run-amd64            # build/run the x86_64 image via buildx
 make bench                # 100k-call synthetic benchmark (separate from the 3-min run)
 make verify               # verify the audit hash chain
 python -m src.cli policies
@@ -179,9 +180,9 @@ circularly coupled to the data generator.
 
 ## Results
 
-The test suite is 44 tests and passes locally and inside the Docker image.
+The test suite is 46 tests and passes locally and inside the Docker image.
 
-### 1,000-call demo (local, Python 3.12.7, macOS arm64)
+### 1,000-call demo (Docker, Linux aarch64, Python 3.11.18)
 
 - 1,132 generated calls (four-call MAX_ATTEMPTS clusters add a few)
 - 1,132 audited, 0 invalid, 0 conflicts, 100% coverage
@@ -189,7 +190,7 @@ The test suite is 44 tests and passes locally and inside the Docker image.
 - Demo prevalence is ~31% injected violations; production prevalence is likely
   much lower, so precision at deployment prevalence will differ
 - Precision / recall / F1 = **1.000** for every policy on the seeded dev set
-- Per-call audit latency: mean 1.90 ms, p50 1.88 ms, p95 2.03 ms, p99 2.29 ms
+- Per-call audit latency: mean 2.01 ms, p50 1.89 ms, p95 2.38 ms, p99 3.56 ms
 
 ### Held-out generator (different templates and seeds)
 
@@ -200,18 +201,21 @@ The test suite is 44 tests and passes locally and inside the Docker image.
 
 ### 100k benchmark (`make bench`)
 
-The benchmark runs in 5,000-call chunks so the container does not need the whole
-batch in memory. Cross-call aggregation is therefore per chunk in benchmark
-mode; the correctness tests exercise cross-call logic on complete batches.
+The benchmark partitions calls by `customer_id` into ~5,000-call chunks, so
+`MAX_ATTEMPTS` never splits one customer's calls across chunks. A correctness
+test audits a batch whole and chunked and asserts byte-identical verdicts.
 
-- 100,501 generated calls / 804,008 verdicts
-- Audit time **244.4 s**; **411 calls/s** audit, **402 calls/s** end-to-end
-- Latency: p50 **1.87 ms**, p95 **2.33 ms**, p99 **3.23 ms** (monitor evaluation;
+- 113,125 generated calls / 905,000 verdicts
+- Audit time **299.3 s**; **378 calls/s** audit, **369 calls/s** end-to-end
+- Latency: p50 **1.91 ms**, p95 **2.42 ms**, p99 **3.40 ms** (monitor evaluation;
   throughput includes ingest and storage)
-- Peak RSS **410.8 MB** in the chunked Docker run
-- Environment: Docker Linux aarch64, Python 3.11.15, 18 chunks of 5,000 calls,
-  100k requested / 100,501 generated, seed 7
+- Peak RSS **1.35 GB** in the customer-partitioned Docker run
+- Environment: Docker Linux aarch64, Python 3.11.18, 23 customer-partitioned
+  chunks of ~5,000 calls, 100k requested / 113,125 generated, seed 7
 - Both arm64 and x86_64 wheels are vendored for the container
+- Cross-arch check: `docker buildx build --platform linux/amd64` succeeded and
+  the x86_64 demo ran in 1.6 s; the cold x86_64 base pull + build was 206 s on
+  the slow development network, while warm builds are ~3 s
 
 These are **synthetic** measurements. The precision/recall numbers prove the
 monitors and the labeled generator agree; they are not a claim about real ASR
@@ -236,9 +240,9 @@ or production call data. Raw JSON artifacts are committed in
   changing policy semantics.
 - **Static HTML report.** No Streamlit dependency, no browser service, and no
   runtime network in the default container.
-- **Vendored Linux wheels.** `pydantic_core` and `PyYAML` are native
-  dependencies; both arm64 and x86_64 wheels are committed so Docker does not
-  depend on PyPI availability or network speed.
+- **Pinned base + vendored Linux wheels.** The Python base is pinned by digest;
+  `pydantic_core` and `PyYAML` have both arm64 and x86_64 wheels committed, so
+  Docker does not depend on PyPI availability or network speed.
 - **Tamper-evident, not tamper-proof.** The hash chain detects alteration, but a
   writer with full DB access could recompute the chain. Production would anchor
   or HMAC-sign the head hash outside the database.
@@ -246,16 +250,16 @@ or production call data. Raw JSON artifacts are committed in
 ## 10× scale answer
 
 100k calls/day is about 1.2 calls/s average; 10× peak is about 12 calls/s. The
-measured 411 calls/s is roughly 34× that, so raw throughput is not the immediate
+measured 378 calls/s is roughly 31× that, so raw throughput is not the immediate
 limit. Memory is the first issue if the batch is loaded whole: an un-chunked
-113k run used 2.6 GB, while the chunked Docker benchmark peaked at 410.8 MB for
-100.5k calls. The default benchmark chunks at 5,000 calls; at 1M calls/day the
-same chunking/streaming keeps memory bounded. Batch-scoped cross-call checks are
-the second limit. SQLite single-writer matters for sustained write concurrency,
-not at 12 calls/s. Remediation: stream/chunk input, partition by `customer_id`,
-keep an event-time window per customer, batch judge calls with a budget, and
-write verdicts to Postgres/ClickHouse or Parquet while keeping the hash log
-separate from analytics queries.
+113k run used 2.6 GB, while the customer-partitioned Docker benchmark peaked at
+1.35 GB for 113k calls. At 1M calls/day, the generator/input must be streamed
+rather than retained. Batch-scoped cross-call checks are the second limit.
+SQLite single-writer matters for sustained write concurrency, not at 12 calls/s.
+Remediation: stream/chunk input, partition by `customer_id`, keep an event-time
+window per customer, batch judge calls with a budget, and write verdicts to
+Postgres/ClickHouse or Parquet while keeping the hash log separate from
+analytics queries.
 
 ## Limitations
 

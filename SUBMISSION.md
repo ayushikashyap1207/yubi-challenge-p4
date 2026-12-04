@@ -7,7 +7,7 @@
 
 ## 1. Problem Definition
 
-Voice agents place roughly 100,000 calls per day. The system must ingest JSONL
+Voice agents place ~100k calls/day. The system must ingest JSONL
 transcripts and events, check policy-as-code, return evidence-backed
 `PASS`/`VIOLATION`/`UNCERTAIN` verdicts, estimate rates with uncertainty, and
 prove the auditor is deterministic, idempotent, and tamper-evident. It audits
@@ -28,7 +28,7 @@ with changed content becomes `CONFLICT`, never a silent overwrite.
 
 A static HTML report shows coverage, per-policy precision/recall with Wilson
 intervals, severity-ranked violations with masked evidence, policy hash, and
-audit-chain status. It is offline and needs no browser service.
+audit-chain status. Offline; no browser service.
 
 ## 4. System Architecture & Technical Approach
 
@@ -58,39 +58,40 @@ insert races reconcile to `NEW`/`DUPLICATE`/`CONFLICT`, and a two-thread test
 proves one row, not two. Tests cover seeded/held-out recall, Hypothesis
 inject/remove, split PII, spoken digits, Hinglish DND, ASR typos, prompt
 injection, same-millisecond ties, malformed/empty/oversized input, duplicate IDs,
-and chain tampering. Monitors never import the simulator.
+and chain tampering. Monitors never import the simulator; whole-vs-chunked audit
+is byte-identical.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
 The 1,132-call demo had 100% coverage, 350 violations, 8,706 `PASS`, 0
 `UNCERTAIN`, and precision/recall/F1 = 1.000 per policy. The held-out generator
 (566 calls, 175 violations, different templates) also scored 1.000. The 100k
-benchmark audited 100,501 calls and 804,008 verdicts in 244.4 s: 411 calls/s,
-p50 1.87 ms, p95 2.33 ms, p99 3.23 ms, 410.8 MB peak RSS. Latency is monitor-only;
+benchmark audited 113,125 calls and 905,000 verdicts in 299.3 s: 378 calls/s,
+p50 1.91 ms, p95 2.42 ms, p99 3.40 ms, 1.35 GB peak RSS. Latency is monitor-only;
 throughput includes ingest and storage. Demo prevalence is ~31% injected
 violations; production is likely lower. Environment: Docker Linux aarch64,
-Python 3.11.15, 18 chunks of 5,000 calls; arm64/x86_64 wheels vendored. These are
-synthetic results, not a production-recall claim.
+Python 3.11.18, 23 customer-partitioned chunks; arm64/x86_64 wheels vendored,
+x86_64 build tested. These are synthetic results, not a production-recall claim.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-At 10× (~1M calls/day), measured 411 calls/s is ~34× the ~12 calls/s average, so
+At 10× (~1M calls/day), measured 378 calls/s is ~31× the ~12 calls/s average, so
 throughput is not the first limit. Memory is: an un-chunked 113k run used 2.6 GB,
-while the chunked benchmark peaked at 410.8 MB for 100.5k calls; the default
-chunks at 5k. Batch-scoped cross-call checks are second; SQLite single-writer
-matters for sustained write concurrency, not at 12 calls/s. Remediation: stream
-in chunks, partition by `customer_id`, keep an event-time window per customer,
-batch judge calls with a budget, use Postgres/ClickHouse or Parquet + DuckDB for
-verdicts, and keep the hash log separate. Tier 2 is a lexicon with a swappable
-interface, trading unseen-paraphrase recall for offline determinism.
+while the customer-partitioned benchmark peaked at 1.35 GB for 113k calls; the
+default chunks by customer at 5k. Batch-scoped cross-call checks are second;
+SQLite single-writer matters for sustained write concurrency, not at 12 calls/s.
+Remediation: stream in chunks, partition by `customer_id`, keep an event-time
+window per customer, batch judge calls with a budget, use Postgres/ClickHouse or
+Parquet + DuckDB for verdicts, and keep the hash log separate. Tier 2 is a lexicon
+with a swappable interface, trading unseen-paraphrase recall for offline
+determinism.
 
 ## 8. AI Assistance Audit Log
 
 Tools: OpenCode AI coding assistant (DeepSeek V4.1 Flash) for architecture,
-scaffolding, policies, tests, and review; pydantic, PyYAML, SQLite, pytest, and
-Hypothesis. Bug 1: PII evidence used digit-only masking; a test with "four five
+policies, tests, and review; pydantic, PyYAML, SQLite, pytest, and Hypothesis. Bug 1: PII evidence used digit-only masking; a test with "four five
 six seven eight nine" showed spoken digits remained. Fix: normalize, then mask.
 Bug 2: the simulator inserted a PII turn then moved `identity_verified` by index,
 risking false positives. Fix: build those calls from an explicit plan. I also
-corrected an AI-generated Wilson test expectation (0.0554 vs 0.0552). Full log:
+corrected an AI-generated Wilson test expectation (0.0554 vs 0.0552). Log:
 `docs/ai-audit-log.md`.

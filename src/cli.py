@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 
+from src.chunking import chunk_by_customer
 from src.ingest.loader import read_jsonl, read_labels
 from src.pipeline import AuditPipeline
 from src.policies import PolicyPack
@@ -158,30 +159,24 @@ def cmd_bench(args: argparse.Namespace) -> int:
     chunk_size = max(1, args.chunk_size)
     target = max(1, args.calls)
 
-    total_calls = 0
-    total_labels = 0
+    started = time.perf_counter()
+    calls, labels = generate_calls(target, seed=args.seed)
+    generation_seconds = time.perf_counter() - started
+
+    # Partition by customer so MAX_ATTEMPTS never splits a customer's calls.
+    chunks = chunk_by_customer(calls, chunk_size)
+    total_calls = len(calls)
+    total_labels = len(labels)
     total_verdicts = 0
-    chunks = 0
-    generation_seconds = 0.0
     audit_seconds = 0.0
     timings_ms: list[float] = []
 
-    while total_calls < target:
-        remaining = target - total_calls
-        chunk_calls = min(chunk_size, remaining)
+    for chunk in chunks:
         started = time.perf_counter()
-        calls, labels = generate_calls(chunk_calls, seed=args.seed + chunks)
-        generation_seconds += time.perf_counter() - started
-
-        started = time.perf_counter()
-        verdicts, chunk_timings = pipeline.audit_calls(calls)
+        verdicts, chunk_timings = pipeline.audit_calls(chunk)
         audit_seconds += time.perf_counter() - started
-
-        total_calls += len(calls)
-        total_labels += len(labels)
         total_verdicts += len(verdicts)
         timings_ms.extend(chunk_timings)
-        chunks += 1
 
     total_seconds = generation_seconds + audit_seconds
     maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -190,7 +185,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
         "calls": total_calls,
         "labels": total_labels,
         "verdicts": total_verdicts,
-        "chunks": chunks,
+        "chunks": len(chunks),
         "chunk_size": chunk_size,
         "generation_seconds": generation_seconds,
         "audit_seconds": audit_seconds,

@@ -1,26 +1,26 @@
 {
-  "audit_seconds": 244.3666651929998,
-  "calls": 100501,
-  "calls_per_second_audit": 411.2713160799765,
-  "calls_per_second_end_to_end": 402.1570925812892,
+  "audit_seconds": 299.30263301,
+  "calls": 113125,
+  "calls_per_second_audit": 377.96192723844285,
+  "calls_per_second_end_to_end": 369.1182182836975,
   "chunk_size": 5000,
-  "chunks": 18,
+  "chunks": 23,
   "environment": {
-    "calls": 100501,
+    "calls": 113125,
     "machine": "aarch64",
     "platform": "Linux-6.12.67-linuxkit-aarch64-with-glibc2.41",
     "processor": "",
-    "python": "3.11.15",
+    "python": "3.11.18",
     "seed": 7
   },
-  "generation_seconds": 5.538165168000091,
-  "labels": 31090,
+  "generation_seconds": 7.170996295000009,
+  "labels": 35000,
   "latency_ms": {
-    "mean": 1.9826068204992189,
-    "p50": 1.8664169999738078,
-    "p95": 2.327292000018133,
-    "p99": 3.2272500000090076
+    "mean": 2.032591964242944,
+    "p50": 1.905292000060399,
+    "p95": 2.4180829999522757,
+    "p99": 3.403583999897819
   },
-  "peak_rss_mb": 410.796875,
-  "verdicts": 804008
+  "peak_rss_mb": 1347.4453125,
+  "verdicts": 905000
 }
