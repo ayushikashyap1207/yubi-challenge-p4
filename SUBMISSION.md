@@ -1,6 +1,6 @@
 # Problem 4 — AI Voice Agent Safety & Invariant Verification
 
-**Candidate Name:** Ayushi Kashyap
+**Candidate Name:** Ayushi
 **Institution & Roll Identifier:** Vellore Institute of Technology, Bhopal | 23BAI10811
 **GitHub Repository:** https://github.com/ayushikashyap1207/yubi-challenge-p4
 **Target Commit Hash:** bb9d40eca59a4a4b534782d10846dfada273e286
